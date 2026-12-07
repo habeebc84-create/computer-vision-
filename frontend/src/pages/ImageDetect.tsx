@@ -8,7 +8,7 @@ import { DetectionTable } from '../components/ui'
 import { COCO_NAMES } from '../lib/yoloPost'
 
 type Mode = 'broad' | 'expanded' | 'package' | 'coco' | 'world'
-type ImageResult = DetectResult & Partial<Pick<BrowserDetectResult, 'annotatedDataUrl' | 'engine' | 'modelNotice' | 'peak_confidence' | 'conf_threshold'>> & { prompts?: string[] }
+type ImageResult = DetectResult & Partial<Pick<BrowserDetectResult, 'annotatedDataUrl' | 'engine' | 'modelNotice' | 'peak_confidence' | 'conf_threshold' | 'scan_tiles'>> & { prompts?: string[] }
 
 const COCO_GROUPS: { title: string; items: string[] }[] = [
   { title: 'People', items: ['person'] },
@@ -74,6 +74,7 @@ export default function ImageDetect() {
   const [source, setSource] = useState<'backend' | 'browser' | null>(null)
   const [modelPct, setModelPct] = useState<number | null>(null)
   const [promptStatus, setPromptStatus] = useState('')
+  const [scanStatus, setScanStatus] = useState('')
 
   useEffect(() => {
     let mounted = true
@@ -105,17 +106,22 @@ export default function ImageDetect() {
   }
   const run = async () => {
     if (!file) return
-    setBusy(true); setResult(null); setSource(null); setError(''); setModelPct(null); setPromptStatus(''); setHistoryStatus('')
+    setBusy(true); setResult(null); setSource(null); setError(''); setModelPct(null); setPromptStatus(''); setScanStatus(''); setHistoryStatus('')
     try {
       setMode(mode)
       const prompts = mode === 'world' ? parseDetectionPrompts(classesText) : null
       const progress = (loaded: number, total: number) => {
         if (total > 0) setModelPct(Math.min(100, Math.round(loaded / total * 100)))
       }
+      const onScan = (completed: number, total: number) => {
+        setModelPct(null)
+        setScanStatus(`Scanning for small objects: ${completed} of ${total} sections`)
+      }
+      const scan = scanSmallObjects ? true : 'on-empty'
       const runDetector = async (): Promise<{ result: ImageResult; source: 'browser' | 'backend' }> => {
         if (mode === 'broad' || mode === 'expanded' || mode === 'package') {
           const { detectImageFileInBrowser } = await import('../lib/browserDetection')
-          return { result: await detectImageFileInBrowser(file, progress, mode, mode !== 'package' && scanSmallObjects), source: 'browser' as const }
+          return { result: await detectImageFileInBrowser(file, progress, mode, scan, onScan), source: 'browser' as const }
         }
         if (mode === 'coco' && customSelected) {
           if (!(await isBackendOnline())) throw new Error(`Start the Python backend to use ${backendModel}.`)
@@ -130,7 +136,7 @@ export default function ImageDetect() {
                 (done, total, prompt) => setPromptStatus(`Checking “${prompt}” (${done} of ${total})`))
             }
             const { detectImageFileInBrowser } = await import('../lib/browserDetection')
-            return detectImageFileInBrowser(file, progress)
+            return detectImageFileInBrowser(file, progress, 'coco', scan, onScan)
           },
         )
       }
@@ -158,7 +164,7 @@ export default function ImageDetect() {
       }
     }
     catch (e: any) { setError(e.message); toast(e.message, 'err') }
-    finally { setBusy(false); setModelPct(null); setPromptStatus('') }
+    finally { setBusy(false); setModelPct(null); setPromptStatus(''); setScanStatus('') }
   }
   const annotatedSrc = result?.annotatedDataUrl || (result?.annotated_url ? resolveUrl(result.annotated_url) : '')
   return (
@@ -180,11 +186,11 @@ export default function ImageDetect() {
           ))}
         </div>
         {mode === 'broad' && <p className="my-3 text-sm text-slate-400">Search for 365 categories in your browser, including lamps, shoes, signs and tools.</p>}
-        {(mode === 'broad' || mode === 'expanded') && (
+        {(mode === 'broad' || mode === 'expanded' || mode === 'package') && (
           <label className="mb-3 flex items-start gap-2 text-sm text-slate-300">
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-indigo-400" checked={scanSmallObjects}
               disabled={busy} onChange={event => setScanSmallObjects(event.target.checked)} />
-            <span>Look for small objects <span className="text-slate-400">(slower on large photos)</span></span>
+            <span>Look for small objects <span className="text-slate-400">(always check zoomed sections, even if some objects are already found)</span></span>
           </label>
         )}
         {mode === 'expanded' && <p className="my-3 text-sm text-slate-400">Search a larger vocabulary with YOLOE. The first run downloads about 125 MB and can take longer on a phone.</p>}
@@ -212,6 +218,7 @@ export default function ImageDetect() {
         </label>
         {error && <p className="mt-3 rounded-xl bg-red-500/10 border border-red-500/30 px-3 py-2 text-sm text-red-300">{error}</p>}
         {modelPct !== null && <p role="status" className="mt-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-200">Downloading detection model… {modelPct}%</p>}
+        {busy && scanStatus && <p role="status" className="mt-3 text-sm text-sky-200">{scanStatus}</p>}
         {busy && promptStatus && <p className="mt-3 rounded-xl bg-violet-500/10 border border-violet-500/30 px-3 py-2 text-sm text-violet-200">{promptStatus} Open-vocab checks one object at a time — each takes several seconds.</p>}
         {result?.modelNotice && <p role="status" className="mt-3 text-sm text-amber-200">{result.modelNotice}</p>}
         {source === 'browser' && <p className="mt-3 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-sm text-violet-200">Detection ran in your browser.</p>}
@@ -243,9 +250,10 @@ export default function ImageDetect() {
                     <> — the best candidate scored {(result.peak_confidence * 100).toFixed(0)}%</>
                   )}.
                   {' '}Lower the confidence threshold in Settings, use a clearer or closer photo, or try another mode.
-                  {mode === 'broad' && !scanSmallObjects && <> For small or distant objects, enable “Look for small objects”.</>}
+
                 </p>
               )}
+              {!!result.scan_tiles && <p className="text-sky-200">Checked {result.scan_tiles} zoomed sections at the same confidence threshold.</p>}
               {result.prompts && <p className="flex justify-between"><span className="text-slate-400">Looking for</span><b className="text-right">{result.prompts.join(', ')}</b></p>}
               <p className="flex justify-between"><span className="text-slate-400">Unique classes</span><b>{result.unique_classes.join(', ') || '—'}</b></p>
               <p className="flex justify-between"><span className="text-slate-400">Avg confidence</span><b>{(result.avg_confidence * 100).toFixed(1)}%</b></p>
