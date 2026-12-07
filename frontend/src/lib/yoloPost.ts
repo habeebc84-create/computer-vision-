@@ -101,6 +101,21 @@ export function fitParams(w: number, h: number, size: number, mode: ResizeMode):
   return mode === 'squash' ? squashParams(w, h, size) : letterboxParams(w, h, size)
 }
 
+export type ScanTile = { x: number; y: number; width: number; height: number }
+
+/** Overlapping crops preserve detail even when the source fits in the model input.
+ * The centre crop catches objects straddling the quarter-frame boundaries.
+ */
+export function smallObjectTiles(w: number, h: number): ScanTile[] {
+  if (Math.max(w, h) < 96 || Math.min(w, h) < 32) return []
+  const centerWidth = Math.ceil(w / 2), centerHeight = Math.ceil(h / 2)
+  const width = Math.ceil(w * 0.6), height = Math.ceil(h * 0.6)
+  return [
+    { x: Math.floor((w - centerWidth) / 2), y: Math.floor((h - centerHeight) / 2), width: centerWidth, height: centerHeight },
+    ...[0, h - height].flatMap(y => [0, w - width].map(x => ({ x, y, width, height }))),
+  ]
+}
+
 /** Map a box expressed in model-input pixels back to original-image pixels. */
 export function unmapBox(
   x1: number, y1: number, x2: number, y2: number,

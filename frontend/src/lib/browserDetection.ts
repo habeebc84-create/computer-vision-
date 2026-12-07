@@ -3,7 +3,7 @@ import wasmModuleUrl from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd
 import wasmBinaryUrl from '../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?url'
 import {
   COCO_NAMES, MODEL_INPUT_SIZE, letterboxParams, fitParams, rgbaToTensor, parseDetections,
-  parseRowDetections, peakScore, suppressDuplicates, summarise, isRowOutput,
+  parseRowDetections, peakScore, suppressDuplicates, summarise, isRowOutput, smallObjectTiles,
   type Detection, type Fit, type ResizeMode, getLocalSettings,
 } from './yoloPost'
 
@@ -319,6 +319,8 @@ export interface BrowserDetectResult {
   peak_confidence?: number
   /** Threshold that was applied. */
   conf_threshold?: number
+  /** Number of additional crop passes actually completed. */
+  scan_tiles?: number
 }
 
 /** Draw boxes + labels over the original image and return a JPEG data URL. */
@@ -387,7 +389,8 @@ export async function detectInBrowser(
   h: number,
   onProgress?: Progress,
   requestedModel: BrowserModel = 'coco',
-  scanSmallObjects = false,
+  scanSmallObjects: boolean | 'on-empty' = false,
+  onScan?: (completed: number, total: number) => void,
 ): Promise<BrowserDetectResult> {
   const model = await resolveDetectionModel(requestedModel, onProgress)
   const spec = models[model]
@@ -441,31 +444,17 @@ export async function detectInBrowser(
 
   let dets = await predict(w, h)
 
-  // Upscale-and-scan, for targets that are tiny in a large photo. The photo
-  // is split into a few overlapping tiles and each tile is scaled *up* to the
-  // model input, so a 40 px parcel becomes 200+ px and crosses the confidence
-  // threshold. Every tile uses real pixels — nothing is invented.
-  if (scanSmallObjects && Math.max(w, h) > spec.size) {
-    const tileWidth = Math.max(1, Math.ceil(w * 0.6))
-    const tileHeight = Math.max(1, Math.ceil(h * 0.6))
-    const xs = [...new Set([0, Math.max(0, w - tileWidth)])]
-    const ys = [...new Set([0, Math.max(0, h - tileHeight)])]
-    for (const y of ys) {
-      for (const x of xs) {
-        const matches = await predict(tileWidth, tileHeight, x, y)
-        for (const match of matches) {
-          const [left, top, right, bottom] = match.bbox
-          // A crop can place a box partly outside the photo; its centre must
-          // still land inside the frame or it is a tiled-scan artefact.
-          const cx = (left + right) / 2
-          const cy = (top + bottom) / 2
-          if (cx < 0 || cy < 0 || cx > w || cy > h) continue
-          dets.push(match)
-        }
-      }
+  // Use the same confidence threshold on crops. A zoom pass may recover small
+  // objects, but it must never promote a below-threshold guess into a result.
+  let scanTiles = 0
+  if (scanSmallObjects === true || (scanSmallObjects === 'on-empty' && dets.length === 0)) {
+    const tiles = smallObjectTiles(w, h)
+    if (tiles.length) onScan?.(0, tiles.length)
+    for (const tile of tiles) {
+      dets.push(...await predict(tile.width, tile.height, tile.x, tile.y))
+      onScan?.(++scanTiles, tiles.length)
     }
-    // Broad vocabularies often give nearly identical boxes competing labels
-    // (sneaker vs boot), so suppress those across the full-frame and tile passes.
+    // Merge the same object seen in overlapping crops and the full photo.
     dets = suppressDuplicates(dets, iou, model === 'broad' || model === 'expanded' ? 0.9 : undefined)
   }
 
@@ -477,6 +466,7 @@ export async function detectInBrowser(
     source: 'browser',
     peak_confidence: Math.round(peak * 10000) / 10000,
     conf_threshold: conf,
+    scan_tiles: scanTiles,
   }
 }
 
@@ -487,13 +477,14 @@ export async function detectImageFileInBrowser(
   file: File,
   onProgress?: Progress,
   model: BrowserModel = 'coco',
-  scanSmallObjects = false,
+  scanSmallObjects: boolean | 'on-empty' = 'on-empty',
+  onScan?: (completed: number, total: number) => void,
 ): Promise<BrowserDetectResult> {
   const bmp = await createImageBitmap(file).catch(() => {
     throw new Error('Could not read this image. Upload a valid image or export it as JPG or PNG and try again.')
   })
   try {
-    return await detectInBrowser(bmp, bmp.width, bmp.height, onProgress, model, scanSmallObjects)
+    return await detectInBrowser(bmp, bmp.width, bmp.height, onProgress, model, scanSmallObjects, onScan)
   } finally {
     bmp.close()
   }
