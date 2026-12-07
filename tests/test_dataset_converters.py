@@ -153,7 +153,9 @@ class CocoImportNameTests(unittest.TestCase):
 
 class CatalogTests(unittest.TestCase):
     def test_every_entry_is_complete(self):
-        self.assertEqual(len(datasets.CATALOG), 17)
+        ids = [entry["id"] for entry in datasets.CATALOG]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertIn(datasets.SMALL_OBJECTS_ID, ids)
         for entry in datasets.CATALOG:
             for field in ("id", "name", "description", "images", "classes",
                           "size_mb", "format", "url", "license"):

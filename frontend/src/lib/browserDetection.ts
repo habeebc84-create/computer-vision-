@@ -35,7 +35,7 @@ export interface ModelSpec {
   bytes?: number
 }
 
-const models: Record<'coco' | 'broad' | 'expanded' | 'package', ModelSpec> = {
+const models: Record<'coco' | 'broad' | 'expanded' | 'package' | 'small-trained', ModelSpec> = {
   coco: {
     url: ONNX_MODEL_URL, mirror: ONNX_MODEL_MIRROR, labels: COCO_NAMES,
     size: MODEL_INPUT_SIZE, layout: 'yolo', resize: 'letterbox', engine: 'YOLOv8n · COCO (80 classes)',
@@ -56,6 +56,12 @@ const models: Record<'coco' | 'broad' | 'expanded' | 'package', ModelSpec> = {
   expanded: {
     url: EXPANDED_MODEL_URL, labels: [], labelsUrl: 'expanded',
     size: MODEL_INPUT_SIZE, layout: 'rows', resize: 'letterbox', engine: 'YOLOE · Expanded (4,585 classes)',
+  },
+  'small-trained': {
+    url: import.meta.env.BASE_URL + 'models/small-everyday-objects.onnx',
+    labels: ['pen', 'cell phone', 'comb', 'phone case'],
+    size: 416, layout: 'yolo', resize: 'letterbox',
+    engine: 'Small everyday objects · experimental YOLOv8n',
   },
   package: {
     // Fine-tuned YOLOv8n, exported at 320x320 with a *stretched* (non-letterbox)

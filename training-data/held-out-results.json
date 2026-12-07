@@ -1,0 +1,24 @@
+{
+  "epochs_requested": 30,
+  "seed": 17,
+  "image_size": 416,
+  "test": {
+    "metrics/precision(B)": 0.47001114311078274,
+    "metrics/recall(B)": 0.6997705921746691,
+    "metrics/mAP50(B)": 0.7233623735176012,
+    "metrics/mAP50-95(B)": 0.6785404619812627,
+    "fitness": 0.6785404619812627
+  },
+  "test_instances": {
+    "pen": 10,
+    "cell phone": 8,
+    "comb": 1,
+    "phone case": 1
+  },
+  "test_ap50_by_class": {
+    "pen": 0.2878389330142994,
+    "cell phone": 0.6056105610561056,
+    "comb": 1.0,
+    "phone case": 1.0
+  }
+}
