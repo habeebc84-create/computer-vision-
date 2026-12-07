@@ -27,3 +27,6 @@ uploads/
 
 frontend/public/models/objects365.onnx
 frontend/public/models/.download-*/
+
+frontend/public/models/small-everyday-objects.onnx
+!models/small-everyday-objects.pt

@@ -11,6 +11,7 @@ results: every bounding box, label and confidence score comes from the model.
 | --- | --- | --- |
 | Everyday objects (365) | YOLOE with the Objects365 vocabulary, including categories such as glasses and sneakers | Browser, with weights bundled in the frontend |
 | Expanded objects (4,585) | A larger prompt-free YOLOE vocabulary | Browser, with a 125 MB first download |
+| Small objects (experimental) | Pens, cell phones, combs and phone cases, using the bundled four-class checkpoint | Browser, on the Image and Live pages |
 | Packages (trained) | Parcels, using a YOLOv8n detector fine-tuned on factory package photos | Browser, with weights bundled in the frontend |
 | COCO / selected backend model | The original 80 COCO categories or the labels learned by your selected checkpoint | Python backend, with a browser fallback for COCO |
 | Search by name | Object names you enter as prompts for YOLO-World | Python backend or Grounding DINO in the browser |
@@ -218,6 +219,21 @@ Limits — stated honestly (COCO path):
   (88/88/87/43%), matching the backend's 6 detections except the tiny
   stop sign at the image edge (backend 26%, browser max score 4%) — a
   marginal object whose score depends on resize details.
+
+## Train the four-class small-object model
+
+Download the [72-photo YOLO dataset](training-data/small-everyday-objects.zip), then extract it to `small-everyday-objects/`.
+It has 44 training, 14 validation, and 14 test photos with class names, bounding boxes and per-photo credits.
+**Dataset → Small everyday objects · 4 classes** in the connected app imports the 44 training photos only, leaving the bundled validation and test images out of the project's training pool.
+Run the recipe below to reproduce training with the fixed dataset partitions:
+
+```bash
+python scripts/train_small_objects.py --data small-everyday-objects/data.yaml --out runs/small-objects
+```
+
+Set `--device 0` to use a configured CUDA device. See [model results and limitations](training-data/README.md).
+Use **Everyday objects** for general coverage, **Small objects (experimental)** for just these four classes, or
+**Search for a missed object by name** to try prompts outside a detector's class list. No model can identify every object reliably.
 
 ## Objects365 training data
 

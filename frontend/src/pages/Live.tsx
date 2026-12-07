@@ -32,7 +32,7 @@ export default function Live() {
   const [enablingNames, setEnablingNames] = useState(false)
   const [busy, setBusy] = useState(false)
   const [savingSnapshot, setSavingSnapshot] = useState(false)
-  const [mode, setMode] = useState<'coco' | 'broad' | 'small' | 'world'>('coco')
+  const [mode, setMode] = useState<'coco' | 'broad' | 'small' | 'small-trained' | 'world'>('coco')
   const [backendModel, setBackendModel] = useState('')
   const [autoSave, setAutoSave] = useState(() => {
     try { return localStorage.getItem('ods-auto-save-live') !== 'off' }
@@ -147,9 +147,9 @@ export default function Live() {
         return prompts ? api.openVocabFrame(blob, prompts) : api.detectFrame(blob)
       }
       const runDetection = async () => {
-        if (mode === 'broad' || mode === 'small') {
+        if (mode === 'broad' || mode === 'small' || mode === 'small-trained') {
           const { detectInBrowser } = await import('../lib/browserDetection')
-          const model = mode === 'small' ? 'expanded' : 'broad'
+          const model = mode === 'small' ? 'expanded' : mode
           const result = await detectInBrowser(frame, frame.width, frame.height, progress, model, mode === 'small')
           return { result, source: 'browser' as const }
         }
@@ -361,8 +361,10 @@ export default function Live() {
           <button className={mode === 'coco' ? 'btn-primary' : 'btn-ghost'} onClick={() => setMode('coco')}>{backendModel ? `Backend model (${backendModel})` : 'COCO classes (80)'}</button>
           <button className={mode === 'broad' ? 'btn-primary' : 'btn-ghost'} aria-pressed={mode === 'broad'} onClick={() => setMode('broad')}>Everyday objects (365)</button>
           <button className={mode === 'small' ? 'btn-primary' : 'btn-ghost'} onClick={() => setMode('small')}>Small objects (expanded)</button>
+          <button className={mode === 'small-trained' ? 'btn-primary' : 'btn-ghost'} aria-pressed={mode === 'small-trained'} onClick={() => setMode('small-trained')}>Small objects (experimental)</button>
           <button className={mode === 'world' ? 'btn-primary' : 'btn-ghost'} onClick={() => setMode('world')}><Sparkles size={15} /> Any object — type its name</button>
         </div>
+        {mode === 'small-trained' && <p className="mt-2 text-sm text-amber-200">Looks only for pens, cell phones, combs and phone cases. The model is experimental; use good light and hold the object close.</p>}
         {mode === 'small' && <p className="mt-2 text-sm text-slate-400">Looks for small items such as pens and combs using the expanded model. It checks crops of larger frames, so updates are slower. Bring the object close and keep it in focus. For phone cases, try “Any object” and select “phone case”.</p>}
         <label className="mt-3 flex items-start gap-2 text-sm text-slate-300">
           <input type="checkbox" className="mt-1 accent-indigo-400" checked={autoSave} onChange={event => {
@@ -388,7 +390,7 @@ export default function Live() {
           </div>
         )}
         {error && <p className="mt-3 rounded-xl bg-red-500/10 border border-red-500/30 px-3 py-2 text-sm text-red-300">{error}</p>}
-        {modelPct !== null && <p className="mt-3 rounded-xl bg-sky-500/10 border border-sky-500/30 px-3 py-2 text-sm text-sky-200">Downloading {mode === 'world' ? 'open-vocab' : 'detection'} model… {modelPct}% ({mode === 'world' ? '~205 MB' : mode === 'small' ? '~125 MB' : mode === 'broad' ? '~38 MB' : '~12 MB'}, once only — it is cached in your browser after that).</p>}
+        {modelPct !== null && <p className="mt-3 rounded-xl bg-sky-500/10 border border-sky-500/30 px-3 py-2 text-sm text-sky-200">Downloading {mode === 'world' ? 'open-vocab' : 'detection'} model… {modelPct}% ({mode === 'world' ? '~205 MB' : mode === 'small' ? '~125 MB' : mode === 'broad' ? '~38 MB' : mode === 'small-trained' ? '~13 MB' : '~12 MB'}, once only — it is cached in your browser after that).</p>}
         {running && promptStatus && <p className="mt-3 rounded-xl bg-violet-500/10 border border-violet-500/30 px-3 py-2 text-sm text-violet-200">{promptStatus} Open-vocab checks one object at a time — each takes several seconds.</p>}
         {result?.modelNotice && <p role="status" className="mt-3 text-sm text-amber-200">{result.modelNotice}</p>}
         {source === 'browser' && <p className="mt-3 rounded-xl bg-violet-500/10 border border-violet-500/30 px-3 py-2 text-sm text-violet-200">Detection runs in your browser. Use Save snapshot to keep this result immediately.</p>}

@@ -8,9 +8,10 @@
 // detector's weights are unavailable, offering a retry.
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { EnvHttpProxyAgent, fetch } from 'undici'
 
 const modelDirectory = fileURLToPath(new URL('../public/models/', import.meta.url))
@@ -72,4 +73,25 @@ async function prepare() {
   }
 }
 
+async function prepareSmallObjects() {
+  const output = join(modelDirectory, 'small-everyday-objects.onnx')
+  const expected = '7a652a59186218b916ed4d8c8768344ab6440667e909f79a2a74f430d3daa3c2'
+  await mkdir(modelDirectory, { recursive: true })
+  if (await digest(output).catch(() => null) === expected) return
+  const input = new URL('../models/small-everyday-objects.onnx.gz', import.meta.url)
+  const bytes = gunzipSync(await readFile(input))
+  if (createHash('sha256').update(bytes).digest('hex') !== expected) {
+    throw new Error('Bundled small-object model did not match its recorded checksum.')
+  }
+  const dir = await mkdtemp(join(modelDirectory, '.download-'))
+  try {
+    const pending = join(dir, 'small-everyday-objects.onnx')
+    await writeFile(pending, bytes)
+    await rename(pending, output)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+await prepareSmallObjects()
 await prepare()

@@ -57,15 +57,25 @@ VOC20 = ["aeroplane", "bicycle", "bird", "boat", "bottle", "bus", "car",
 VISDRONE10 = ["pedestrian", "people", "bicycle", "car", "van", "truck",
               "tricycle", "awning-tricycle", "bus", "motor"]
 
+SMALL_OBJECTS_ID = "small-everyday-objects"
+SMALL_OBJECTS_CLASSES = ["pen", "cell phone", "comb", "phone case"]
+SMALL_OBJECTS_ARCHIVE = BASE / "training-data" / "small-everyday-objects.zip"
+
 # Small curated samples, each with its own importer (they download photos
 # one by one and build a COCO-format bundle in memory — see the modules).
 SAMPLE_IMPORTERS = {
+    SMALL_OBJECTS_ID: lambda progress: _import_small_objects(progress),
     SAMPLE_ID: import_objects365_sample,
     open_images_sample.SAMPLE_ID: open_images_sample.import_open_images_sample,
     open_images_sample.ACCESSORIES_ID: open_images_sample.import_accessories_sample,
 }
 
 CATALOG = [
+    {"id": SMALL_OBJECTS_ID, "name": "Small everyday objects · 4 classes",
+     "description": "Imports the 44 training photos only. The full archive keeps validation and test photos separate.",
+     "images": 44, "classes": 4, "size_mb": 2.8, "format": "sample",
+     "url": "https://github.com/habeebc84-create/computer-vision-/tree/main/training-data",
+     "license": "Per-image credits and licenses inside the bundled ZIP"},
     {"id": open_images_sample.SAMPLE_ID,
      "name": "Open Images · Pens and phones",
      "description": "60 real photos with reviewed pen and cell-phone boxes, including small objects in everyday scenes.",
@@ -466,6 +476,41 @@ def _remap_classes(class_names):
             mapping.append(len(classes) - 1)
     set_classes(classes)
     return mapping
+
+def _import_small_objects(progress):
+    """Use only the frozen training partition; never import validation/test as training."""
+    import re
+    from dataset_manager import IMG_ALL, LBL_ALL, ensure_dirs
+    entries = []
+    with zipfile.ZipFile(SMALL_OBJECTS_ARCHIVE) as bundle:
+        for path in bundle.namelist():
+            match = re.fullmatch(r"images/train/([a-z]+-[a-z0-9]+)\.jpg", path)
+            if not match:
+                continue
+            stem = match.group(1)
+            data = bundle.read(path)
+            labels = []
+            for line in bundle.read(f"labels/train/{stem}.txt").decode("utf-8").splitlines():
+                cls, *coords = line.split()
+                idx = int(cls)
+                if len(coords) != 4 or not 0 <= idx < len(SMALL_OBJECTS_CLASSES):
+                    raise ValueError(f"Invalid training label for {stem}")
+                labels.append((idx, " ".join(coords)))
+            if not labels:
+                raise ValueError(f"Missing labels for {stem}")
+            entries.append((stem, data, labels))
+    if len(entries) != 44 or len({stem for stem, _, _ in entries}) != 44:
+        raise ValueError("The bundled training partition must contain 44 unique labeled photos.")
+    ensure_dirs()
+    ids = _remap_classes(SMALL_OBJECTS_CLASSES)
+    for index, (stem, data, labels) in enumerate(entries, 1):
+        name = f"small-{stem}"
+        (IMG_ALL / f"{name}.jpg").write_bytes(data)
+        (LBL_ALL / f"{name}.txt").write_text(
+            "\n".join(f"{ids[cls]} {coords}" for cls, coords in labels) + "\n", encoding="utf-8")
+        progress(index * 90 // len(entries))
+    return len(entries)
+
 
 def _image_dims(path):
     import cv2

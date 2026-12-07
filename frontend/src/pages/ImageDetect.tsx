@@ -7,7 +7,7 @@ import { DetectionTable } from '../components/ui'
 
 import { COCO_NAMES } from '../lib/yoloPost'
 
-type Mode = 'broad' | 'expanded' | 'package' | 'coco' | 'world'
+type Mode = 'broad' | 'expanded' | 'package' | 'small-trained' | 'coco' | 'world'
 type ImageResult = DetectResult & Partial<Pick<BrowserDetectResult, 'annotatedDataUrl' | 'engine' | 'modelNotice' | 'peak_confidence' | 'conf_threshold' | 'scan_tiles'>> & { prompts?: string[] }
 
 const COCO_GROUPS: { title: string; items: string[] }[] = [
@@ -119,7 +119,7 @@ export default function ImageDetect() {
       }
       const scan = scanSmallObjects ? true : 'on-empty'
       const runDetector = async (): Promise<{ result: ImageResult; source: 'browser' | 'backend' }> => {
-        if (mode === 'broad' || mode === 'expanded' || mode === 'package') {
+        if (mode === 'broad' || mode === 'expanded' || mode === 'package' || mode === 'small-trained') {
           const { detectImageFileInBrowser } = await import('../lib/browserDetection')
           return { result: await detectImageFileInBrowser(file, progress, mode, scan, onScan), source: 'browser' as const }
         }
@@ -176,6 +176,7 @@ export default function ImageDetect() {
             ['broad', 'Everyday objects (365)'],
             ['expanded', 'Expanded objects (4,585)'],
             ['package', 'Packages (trained)'],
+            ['small-trained', 'Small objects (experimental)'],
             ['coco', customSelected ? `Backend model (${backendModel})` : 'COCO classes (80)'],
             ['world', 'Search by name'],
           ] as const).map(([id, label]) => (
@@ -186,7 +187,7 @@ export default function ImageDetect() {
           ))}
         </div>
         {mode === 'broad' && <p className="my-3 text-sm text-slate-400">Search for 365 categories in your browser, including lamps, shoes, signs and tools.</p>}
-        {(mode === 'broad' || mode === 'expanded' || mode === 'package') && (
+        {(mode === 'broad' || mode === 'expanded' || mode === 'package' || mode === 'small-trained') && (
           <label className="mb-3 flex items-start gap-2 text-sm text-slate-300">
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-indigo-400" checked={scanSmallObjects}
               disabled={busy} onChange={event => setScanSmallObjects(event.target.checked)} />
@@ -194,6 +195,7 @@ export default function ImageDetect() {
           </label>
         )}
         {mode === 'expanded' && <p className="my-3 text-sm text-slate-400">Search a larger vocabulary with YOLOE. The first run downloads about 125 MB and can take longer on a phone.</p>}
+        {mode === 'small-trained' && <p className="my-3 text-sm text-amber-200">Only looks for pens, cell phones, combs and phone cases. Trained on a small dataset; it can still miss or mislabel these objects. For other items, use Everyday objects or Search by name.</p>}
         {mode === 'package' && <p className="my-3 text-sm text-slate-400">Find packages using a detector fine-tuned on labeled package photos.</p>}
         {mode === 'world' && (
           <div className="mt-3">
@@ -252,6 +254,12 @@ export default function ImageDetect() {
                   {' '}Lower the confidence threshold in Settings, use a clearer or closer photo, or try another mode.
 
                 </p>
+              )}
+              {source === 'browser' && mode !== 'world' && (
+                <button type="button" className="btn-ghost" disabled={busy} onClick={() => {
+                  setMode('world'); setClassesText(''); setResult(null); setSource(null);
+                  window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Object names to detect"]')?.focus());
+                }}>Search for a missed object by name</button>
               )}
               {!!result.scan_tiles && <p className="text-sky-200">Checked {result.scan_tiles} zoomed sections at the same confidence threshold.</p>}
               {result.prompts && <p className="flex justify-between"><span className="text-slate-400">Looking for</span><b className="text-right">{result.prompts.join(', ')}</b></p>}
